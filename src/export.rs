@@ -1,16 +1,20 @@
-use std::collections::VecDeque;
-use std::str::FromStr;
+use chess::{Board, ChessMove, Color, Piece, Square};
+use lopdf::content::{Content, Operation};
 use lopdf::dictionary;
 use lopdf::{Document, Object, Stream};
-use lopdf::content::{Content, Operation};
-use chess::{Board, ChessMove, Color, Piece, Square};
+use std::collections::VecDeque;
+use std::str::FromStr;
 
-use crate::{config, PuzzleTab, lang};
+use crate::{PuzzleTab, config, lang};
 
 // This is basically all copy-pasted from the lopdf example, I left the comments
 // as they might be useful.
-pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Language, path: String) {
-
+pub fn to_pdf(
+    puzzles: &[config::Puzzle],
+    number_of_pages: i32,
+    lang: &lang::Language,
+    path: String,
+) {
     // Create a document object and add the font and font descriptor to it
     let mut doc = Document::with_version("1.5");
 
@@ -23,7 +27,7 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         // See PDF reference document for more details
         "BaseFont" => "Arial",
     });
-  
+
     // pages is the root node of the page tree
     let pages_id = doc.new_object_id();
     let font_name = "Chess Alpha".to_string();
@@ -33,7 +37,7 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         .set_font_bbox((0, 0, 1000, 1000))
         .set_first_char(32)
         .set_last_char(255)
-        .set_widths(vec![1000.into();223])
+        .set_widths(vec![1000.into(); 223])
         .set_encoding("WinAnsiEncoding".to_string());
     let font_id = doc.add_font(font_data).unwrap();
     let resources_id = doc.add_object(dictionary! {
@@ -61,8 +65,16 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         let mut pos_x = 750;
         let mut pos_y = 75;
         for i in 0..6 {
-            if puzzle_index == puzzles.len() { break };
-            ops.append(&mut gen_diagram_operations(puzzle_index + 1, &puzzles[puzzle_index], pos_x, pos_y, lang));
+            if puzzle_index == puzzles.len() {
+                break;
+            };
+            ops.append(&mut gen_diagram_operations(
+                puzzle_index + 1,
+                &puzzles[puzzle_index],
+                pos_x,
+                pos_y,
+                lang,
+            ));
             if i % 2 == 0 {
                 pos_y = 325;
             } else {
@@ -78,9 +90,7 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         // Reference the PDF reference for more details on these operators and operands.
         // Note, the operators and operands are specified in a reverse order than they
         // actually appear in the PDF file itself.
-        let content = Content {
-            operations: ops,
-        };
+        let content = Content { operations: ops };
 
         // Streams are a dictionary followed by a sequence of bytes. What that sequence of bytes
         // represents depends on context
@@ -94,12 +104,15 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         // Page is a dictionary that represents one page of a PDF file.
         // It has a type, parent and contents
         //let page_id = doc.add_object(dictionary! {
-        page_ids.push(doc.add_object(dictionary! {
-            "Type" => "Page",
-            "Parent" => pages_id,
-            "Contents" => content_id,
-            "Resources" => resources_id,
-        }).into());
+        page_ids.push(
+            doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_id,
+                "Contents" => content_id,
+                "Resources" => resources_id,
+            })
+            .into(),
+        );
     }
 
     let mut ops: Vec<Operation> = vec![];
@@ -109,10 +122,13 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         // need to start by making the 1st move in the list, because it's only then that
         // the puzzle starts.
         let mut board = Board::from_str(&puzzle.fen).unwrap();
-        let mut puzzle_moves: VecDeque<&str> = puzzles[puzzle_number].moves.split_whitespace().collect();
+        let mut puzzle_moves: VecDeque<&str> =
+            puzzles[puzzle_number].moves.split_whitespace().collect();
         let movement = ChessMove::new(
             Square::from_str(&String::from(&puzzle_moves[0][..2])).unwrap(),
-            Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(), PuzzleTab::check_promotion(puzzle_moves[0]));
+            Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(),
+            PuzzleTab::check_promotion(puzzle_moves[0]),
+        );
         board = board.make_move_new(movement);
 
         let mut solution = (puzzle_number + 1).to_string() + ") ";
@@ -129,28 +145,34 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         for chess_move in puzzle_moves {
             if half_move_number % 2 == 0 {
                 solution.push(' ');
-                solution.push_str(&config::coord_to_san(&board, String::from(chess_move), lang).unwrap());
+                solution.push_str(
+                    &config::coord_to_san(&board, String::from(chess_move), lang).unwrap(),
+                );
             } else {
                 solution.push(' ');
                 solution.push_str(&move_label.to_string());
                 solution.push_str(". ");
-                solution.push_str(&config::coord_to_san(&board, String::from(chess_move), lang).unwrap());
+                solution.push_str(
+                    &config::coord_to_san(&board, String::from(chess_move), lang).unwrap(),
+                );
                 move_label += 1;
             }
             half_move_number += 1;
             // Apply move, so we have the updated board to generate the SAN for the next move.
             let movement = ChessMove::new(
                 Square::from_str(&String::from(&chess_move[..2])).unwrap(),
-                Square::from_str(&String::from(&chess_move[2..4])).unwrap(), PuzzleTab::check_promotion(chess_move));
+                Square::from_str(&String::from(&chess_move[2..4])).unwrap(),
+                PuzzleTab::check_promotion(chess_move),
+            );
             board = board.make_move_new(movement);
         }
         ops.append(&mut vec![
-                Operation::new("BT", vec![]),
-                Operation::new("Tf", vec!["Regular".into(), 12.into()]),
-                Operation::new("rg", vec![0.into(),0.into(),0.into()]),
-                Operation::new("Td", vec![pos_y.into(), pos_x.into()]),
-                Operation::new("Tj", vec![Object::string_literal(solution)]),
-                Operation::new("ET", vec![]),
+            Operation::new("BT", vec![]),
+            Operation::new("Tf", vec!["Regular".into(), 12.into()]),
+            Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
+            Operation::new("Td", vec![pos_y.into(), pos_x.into()]),
+            Operation::new("Tj", vec![Object::string_literal(solution)]),
+            Operation::new("ET", vec![]),
         ]);
         pos_x -= 18;
 
@@ -158,29 +180,31 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
         if pos_x < 18 {
             pos_x = 800;
 
-            let content = Content {
-                operations: ops,
-            };
+            let content = Content { operations: ops };
 
             let content_id = doc.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
-            page_ids.push(doc.add_object(dictionary! {
-                "Type" => "Page",
-                "Parent" => pages_id,
-                "Contents" => content_id,
-            }).into());
+            page_ids.push(
+                doc.add_object(dictionary! {
+                    "Type" => "Page",
+                    "Parent" => pages_id,
+                    "Contents" => content_id,
+                })
+                .into(),
+            );
             ops = vec![];
         }
     }
-    let content = Content {
-        operations: ops,
-    };
+    let content = Content { operations: ops };
 
     let content_id = doc.add_object(Stream::new(dictionary! {}, content.encode().unwrap()));
-    page_ids.push(doc.add_object(dictionary! {
-        "Type" => "Page",
-        "Parent" => pages_id,
-        "Contents" => content_id,
-    }).into());
+    page_ids.push(
+        doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content_id,
+        })
+        .into(),
+    );
 
     // Again, pages is the root of the page tree. The ID was already created
     // at the top of the page, since we needed it to assign to the parent element of the page
@@ -223,33 +247,52 @@ pub fn to_pdf(puzzles: &[config::Puzzle], number_of_pages: i32, lang: &lang::Lan
     let _ = doc.save(path);
 }
 
-fn gen_diagram_operations(index: usize, puzzle: &config::Puzzle, start_x:i32, start_y:i32, lang: &lang::Language) -> Vec<Operation> {
+fn gen_diagram_operations(
+    index: usize,
+    puzzle: &config::Puzzle,
+    start_x: i32,
+    start_y: i32,
+    lang: &lang::Language,
+) -> Vec<Operation> {
     let mut board = Board::from_str(&puzzle.fen).unwrap();
     let puzzle_moves: Vec<&str> = puzzle.moves.split_whitespace().collect();
     let movement = ChessMove::new(
         Square::from_str(&String::from(&puzzle_moves[0][..2])).unwrap(),
-        Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(), PuzzleTab::check_promotion(puzzle_moves[0]));
+        Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(),
+        PuzzleTab::check_promotion(puzzle_moves[0]),
+    );
 
     let (is_white, last_move) = if board.side_to_move() == Color::White {
-        (false, index.to_string() + &lang::tr(lang, "pdf_black_to_move") + &config::coord_to_san(&board, String::from(&puzzle_moves[0][0..4]), lang).unwrap())
+        (
+            false,
+            index.to_string()
+                + &lang::tr(lang, "pdf_black_to_move")
+                + &config::coord_to_san(&board, String::from(&puzzle_moves[0][0..4]), lang)
+                    .unwrap(),
+        )
     } else {
-        (true, index.to_string() + &lang::tr(lang, "pdf_white_to_move") + &config::coord_to_san(&board, String::from(&puzzle_moves[0][0..4]), lang).unwrap())
+        (
+            true,
+            index.to_string()
+                + &lang::tr(lang, "pdf_white_to_move")
+                + &config::coord_to_san(&board, String::from(&puzzle_moves[0][0..4]), lang)
+                    .unwrap(),
+        )
     };
     board = board.make_move_new(movement);
 
     let mut ops = vec![
-            Operation::new("BT", vec![]),
-            Operation::new("Tf", vec!["Regular".into(), 10.into()]),
-            Operation::new("rg", vec![0.into(),0.into(),0.into()]),
-            Operation::new("Td", vec![start_y.into(), (start_x + 30).into()]),
-            Operation::new("Tj", vec![Object::string_literal(last_move)]),
-            Operation::new("ET", vec![]),
-
-            Operation::new("BT", vec![]),
-            Operation::new("Tf", vec!["Chess Alpha".into(), 25.into()]),
-            Operation::new("rg", vec![0.into(),0.into(),0.into()]),
-            Operation::new("Td", vec![start_y.into(), start_x.into()]),
-            ];
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["Regular".into(), 10.into()]),
+        Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
+        Operation::new("Td", vec![start_y.into(), (start_x + 30).into()]),
+        Operation::new("Tj", vec![Object::string_literal(last_move)]),
+        Operation::new("ET", vec![]),
+        Operation::new("BT", vec![]),
+        Operation::new("Tf", vec!["Chess Alpha".into(), 25.into()]),
+        Operation::new("rg", vec![0.into(), 0.into(), 0.into()]),
+        Operation::new("Td", vec![start_y.into(), start_x.into()]),
+    ];
 
     let ranks;
     let files;
@@ -265,10 +308,11 @@ fn gen_diagram_operations(index: usize, puzzle: &config::Puzzle, start_x:i32, st
         for file in &files {
             let mut new_piece;
             let light_square = (rank + file) % 2 != 0;
-            let square = chess::Square::make_square(chess::Rank::from_index(rank as usize),chess::File::from_index(*file as usize));
-            let (piece, color) =
-                (board.piece_on(square),
-                board.color_on(square));
+            let square = chess::Square::make_square(
+                chess::Rank::from_index(rank as usize),
+                chess::File::from_index(*file as usize),
+            );
+            let (piece, color) = (board.piece_on(square), board.color_on(square));
 
             if let Some(piece) = piece {
                 if color.unwrap() == Color::White {
@@ -303,7 +347,10 @@ fn gen_diagram_operations(index: usize, puzzle: &config::Puzzle, start_x:i32, st
             }
             rank_string.push(new_piece);
         }
-        ops.push(Operation::new("Tj", vec![Object::string_literal(rank_string)]));
+        ops.push(Operation::new(
+            "Tj",
+            vec![Object::string_literal(rank_string)],
+        ));
         ops.push(Operation::new("Td", vec![0.into(), Object::Integer(-25)]));
     }
     ops.push(Operation::new("ET", vec![]));
@@ -319,10 +366,30 @@ pub fn to_pgn(puzzles: &[config::Puzzle], lang: &lang::Language, path: String) {
 
         // Add PGN headers
         pgn_content.push_str("[Event \"Chess Puzzle\"]\n");
-        pgn_content.push_str(&format!("[Site \"https://lichess.org/training/{}\"]\n", puzzle.puzzle_id));
-        pgn_content.push_str(&format!("[Date \"{}\"]\n", chrono::Local::now().format("%Y.%m.%d")));
-        pgn_content.push_str(&format!("[White \"{}\"]\n", if board.side_to_move() == Color::White { "Player" } else { "Opponent" }));
-        pgn_content.push_str(&format!("[Black \"{}\"]\n", if board.side_to_move() == Color::Black { "Player" } else { "Opponent" }));
+        pgn_content.push_str(&format!(
+            "[Site \"https://lichess.org/training/{}\"]\n",
+            puzzle.puzzle_id
+        ));
+        pgn_content.push_str(&format!(
+            "[Date \"{}\"]\n",
+            chrono::Local::now().format("%Y.%m.%d")
+        ));
+        pgn_content.push_str(&format!(
+            "[White \"{}\"]\n",
+            if board.side_to_move() == Color::White {
+                "Player"
+            } else {
+                "Opponent"
+            }
+        ));
+        pgn_content.push_str(&format!(
+            "[Black \"{}\"]\n",
+            if board.side_to_move() == Color::Black {
+                "Player"
+            } else {
+                "Opponent"
+            }
+        ));
         pgn_content.push_str("[Result \"*\"]\n");
         pgn_content.push_str(&format!("[GameID \"{}\"]\n", puzzle.game_url));
         pgn_content.push_str(&format!("[FEN \"{}\"]\n", puzzle.fen));
@@ -332,7 +399,10 @@ pub fn to_pgn(puzzles: &[config::Puzzle], lang: &lang::Language, path: String) {
         }
         // Add puzzle details
         pgn_content.push_str(&format!("[PuzzleRating \"{}\"]\n", puzzle.rating));
-        pgn_content.push_str(&format!("[PuzzleRatingDeviation \"{}\"]\n", puzzle.rating_deviation));
+        pgn_content.push_str(&format!(
+            "[PuzzleRatingDeviation \"{}\"]\n",
+            puzzle.rating_deviation
+        ));
         pgn_content.push_str(&format!("[PuzzlePopularity \"{}\"]\n", puzzle.popularity));
         pgn_content.push_str(&format!("[PuzzleNbPlays \"{}\"]\n", puzzle.nb_plays));
         pgn_content.push_str(&format!("[PuzzleThemes \"{}\"]\n", puzzle.themes));
@@ -346,8 +416,8 @@ pub fn to_pgn(puzzles: &[config::Puzzle], lang: &lang::Language, path: String) {
         let first_move = puzzle_moves[0];
         let movement = ChessMove::new(
             Square::from_str(&String::from(&first_move[..2])).unwrap(),
-            Square::from_str(&String::from(&first_move[2..4])).unwrap(), 
-            PuzzleTab::check_promotion(first_move)
+            Square::from_str(&String::from(&first_move[2..4])).unwrap(),
+            PuzzleTab::check_promotion(first_move),
         );
 
         let san_move = config::coord_to_san(&board, String::from(first_move), lang).unwrap();
@@ -377,8 +447,8 @@ pub fn to_pgn(puzzles: &[config::Puzzle], lang: &lang::Language, path: String) {
             // Apply the move to the board
             let movement = ChessMove::new(
                 Square::from_str(&String::from(&chess_move[..2])).unwrap(),
-                Square::from_str(&String::from(&chess_move[2..4])).unwrap(), 
-                PuzzleTab::check_promotion(chess_move)
+                Square::from_str(&String::from(&chess_move[2..4])).unwrap(),
+                PuzzleTab::check_promotion(chess_move),
             );
             board = board.make_move_new(movement);
 
@@ -395,4 +465,3 @@ pub fn to_pgn(puzzles: &[config::Puzzle], lang: &lang::Language, path: String) {
     // Write to file
     std::fs::write(path, pgn_content).expect("Unable to write PGN file");
 }
-

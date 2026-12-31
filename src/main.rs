@@ -3,28 +3,31 @@
 use download_db::download_lichess_db;
 use eval::{Engine, EngineStatus};
 use iced::advanced::widget::Id as GenericId;
+use iced::event::{self, Event};
 use iced::widget::svg::Handle;
 use iced::widget::text::LineHeight;
-use styles::PieceTheme;
-use std::collections::HashMap;
-use std::io::BufReader;
-use std::path::Path;
-use std::fs::File as StdFile;
-use std::str::FromStr;
-use tokio::sync::mpsc::{self, Sender};
-use iced::widget::{button, center, container, responsive, row, text, text_input, Button, Column, Container, Radio, Row, Svg, Text};
-use iced::{Element, Rectangle, Size, Subscription, Theme};
-use iced::{alignment, Task, Alignment, Length};
+use iced::widget::{
+    Button, Column, Container, Radio, Row, Svg, Text, button, center, container, responsive, row,
+    text, text_input,
+};
 use iced::window::{self, Screenshot};
-use iced::event::{self, Event};
-use std::borrow::Cow;
+use iced::{Alignment, Length, Task, alignment};
+use iced::{Element, Rectangle, Size, Subscription, Theme};
 use image::{DynamicImage, RgbaImage};
 use rfd::AsyncFileDialog;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::fs::File as StdFile;
+use std::io::BufReader;
+use std::path::Path;
+use std::str::FromStr;
+use styles::PieceTheme;
+use tokio::sync::mpsc::{self, Sender};
 
+use chess::{ALL_SQUARES, Board, BoardStatus, ChessMove, Color, File, Game, Piece, Rank, Square};
 use iced_aw::{TabLabel, Tabs};
-use chess::{Board, BoardStatus, ChessMove, Color, File, Game, Piece, Rank, Square, ALL_SQUARES};
 
-use rodio::{MixerDeviceSink, DeviceSinkBuilder};
+use rodio::{DeviceSinkBuilder, MixerDeviceSink};
 
 use rand::rng;
 use rand::seq::SliceRandom;
@@ -32,16 +35,16 @@ use rand::seq::SliceRandom;
 mod config;
 use config::{ONE_PIECE_SOUND_FILE, TWO_PIECES_SOUND_FILE};
 
-mod styles;
-mod search_tab;
 pub mod download_db;
+mod search_tab;
+mod styles;
 use search_tab::{SearchMesssage, SearchTab};
 
 mod settings;
 use settings::{SettingsMessage, SettingsTab};
 
 mod puzzles;
-use puzzles::{PuzzleMessage, PuzzleTab, GameStatus};
+use puzzles::{GameStatus, PuzzleMessage, PuzzleTab};
 
 use crate::styles::btn_style_simple;
 
@@ -50,9 +53,9 @@ mod export;
 mod lang;
 mod openings;
 
+mod db;
 pub mod models;
 pub mod schema;
-mod db;
 
 #[macro_use]
 extern crate diesel;
@@ -79,8 +82,18 @@ pub enum TabId {
 
 #[derive(Clone, Copy, Hash, Eq, PartialEq, PartialOrd, Ord)]
 enum PieceWithColor {
-    WhitePawn, WhiteRook, WhiteKnight, WhiteBishop, WhiteQueen, WhiteKing,
-    BlackPawn, BlackRook, BlackKnight, BlackBishop, BlackQueen, BlackKing,
+    WhitePawn,
+    WhiteRook,
+    WhiteKnight,
+    WhiteBishop,
+    WhiteQueen,
+    WhiteKing,
+    BlackPawn,
+    BlackRook,
+    BlackKnight,
+    BlackBishop,
+    BlackQueen,
+    BlackKing,
 }
 
 impl PieceWithColor {
@@ -137,29 +150,22 @@ impl SoundPlayback {
     pub fn init_sound() -> Option<Self> {
         let mut sound_playback = None;
         if let Ok(handle) = DeviceSinkBuilder::open_default_sink() {
-            sound_playback = Some (
-                SoundPlayback {
-                    handle,
-            });
-    }
+            sound_playback = Some(SoundPlayback { handle });
+        }
         sound_playback
     }
     pub fn play_audio(&self, audio: u8) {
         let sink = match audio {
-            SoundPlayback::ONE_PIECE_SOUND => {
-                rodio::play(
-                    self.handle.mixer(),
-                    BufReader::new(
-                        StdFile::open(ONE_PIECE_SOUND_FILE).unwrap()
-                    )).unwrap()
-            },
-            _ => {
-                rodio::play(
-                    self.handle.mixer(),
-                    BufReader::new(
-                        StdFile::open(TWO_PIECES_SOUND_FILE).unwrap()
-                    )).unwrap()
-            },
+            SoundPlayback::ONE_PIECE_SOUND => rodio::play(
+                self.handle.mixer(),
+                BufReader::new(StdFile::open(ONE_PIECE_SOUND_FILE).unwrap()),
+            )
+            .unwrap(),
+            _ => rodio::play(
+                self.handle.mixer(),
+                BufReader::new(StdFile::open(TWO_PIECES_SOUND_FILE).unwrap()),
+            )
+            .unwrap(),
         };
         sink.play();
         sink.detach();
@@ -170,19 +176,55 @@ fn get_image_handles(theme: &PieceTheme) -> Vec<Handle> {
     let mut handles = Vec::<Handle>::with_capacity(12);
     let theme_str = &theme.to_string();
 
-    handles.insert(PieceWithColor::WhitePawn.index(), Handle::from_path(String::from("pieces/") + theme_str + "/wP.svg"));
-    handles.insert(PieceWithColor::WhiteRook.index(), Handle::from_path(String::from("pieces/") + theme_str + "/wR.svg"));
-    handles.insert(PieceWithColor::WhiteKnight.index(), Handle::from_path(String::from("pieces/") + theme_str + "/wN.svg"));
-    handles.insert(PieceWithColor::WhiteBishop.index(), Handle::from_path(String::from("pieces/") + theme_str + "/wB.svg"));
-    handles.insert(PieceWithColor::WhiteQueen.index(), Handle::from_path(String::from("pieces/") + theme_str + "/wQ.svg"));
-    handles.insert(PieceWithColor::WhiteKing.index(), Handle::from_path(String::from("pieces/") + theme_str + "/wK.svg"));
+    handles.insert(
+        PieceWithColor::WhitePawn.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/wP.svg"),
+    );
+    handles.insert(
+        PieceWithColor::WhiteRook.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/wR.svg"),
+    );
+    handles.insert(
+        PieceWithColor::WhiteKnight.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/wN.svg"),
+    );
+    handles.insert(
+        PieceWithColor::WhiteBishop.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/wB.svg"),
+    );
+    handles.insert(
+        PieceWithColor::WhiteQueen.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/wQ.svg"),
+    );
+    handles.insert(
+        PieceWithColor::WhiteKing.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/wK.svg"),
+    );
 
-    handles.insert(PieceWithColor::BlackPawn.index(), Handle::from_path(String::from("pieces/") + theme_str + "/bP.svg"));
-    handles.insert(PieceWithColor::BlackRook.index(), Handle::from_path(String::from("pieces/") + theme_str + "/bR.svg"));
-    handles.insert(PieceWithColor::BlackKnight.index(), Handle::from_path(String::from("pieces/") + theme_str + "/bN.svg"));
-    handles.insert(PieceWithColor::BlackBishop.index(), Handle::from_path(String::from("pieces/") + theme_str + "/bB.svg"));
-    handles.insert(PieceWithColor::BlackQueen.index(), Handle::from_path(String::from("pieces/") + theme_str + "/bQ.svg"));
-    handles.insert(PieceWithColor::BlackKing.index(), Handle::from_path(String::from("pieces/") + theme_str + "/bK.svg"));
+    handles.insert(
+        PieceWithColor::BlackPawn.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/bP.svg"),
+    );
+    handles.insert(
+        PieceWithColor::BlackRook.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/bR.svg"),
+    );
+    handles.insert(
+        PieceWithColor::BlackKnight.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/bN.svg"),
+    );
+    handles.insert(
+        PieceWithColor::BlackBishop.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/bB.svg"),
+    );
+    handles.insert(
+        PieceWithColor::BlackQueen.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/bQ.svg"),
+    );
+    handles.insert(
+        PieceWithColor::BlackKing.index(),
+        Handle::from_path(String::from("pieces/") + theme_str + "/bK.svg"),
+    );
 
     handles
 }
@@ -211,13 +253,14 @@ fn san_correct_ep(fen: String) -> String {
     let mut tokens_vec: Vec<&str> = fen.split_whitespace().collect::<Vec<&str>>();
     let mut new_ep_square = String::from("-");
     if let Some(en_passant) = tokens_vec.get(3)
-        && en_passant != &"-" {
-            let rank = if String::from(&en_passant[1..2]).parse::<usize>().unwrap() == 4 {
-                3
-            } else {
-                6
-            };
-            new_ep_square = String::from(&en_passant[0..1]) + &rank.to_string();
+        && en_passant != &"-"
+    {
+        let rank = if String::from(&en_passant[1..2]).parse::<usize>().unwrap() == 4 {
+            3
+        } else {
+            6
+        };
+        new_ep_square = String::from(&en_passant[0..1]) + &rank.to_string();
     }
     tokens_vec[3] = &new_ep_square;
     tokens_vec.join(" ")
@@ -285,7 +328,6 @@ impl Default for OfflinePuzzles {
 }
 
 impl OfflinePuzzles {
-
     pub fn new(has_lichess_db: bool) -> Self {
         Self {
             window_id: None,
@@ -303,7 +345,7 @@ impl OfflinePuzzles {
             engine: Engine::new(
                 config::SETTINGS.engine_path.clone(),
                 config::SETTINGS.engine_limit.clone(),
-                String::from("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+                String::from("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"),
             ),
             engine_sender: None,
             engine_move: String::new(),
@@ -328,16 +370,14 @@ impl OfflinePuzzles {
     }
 
     fn verify_and_make_move(&mut self, from: Square, to: Square) {
-        let side =
-        match self.game_mode {
-            config::GameMode::Analysis => { self.analysis.side_to_move() }
-            config::GameMode::Puzzle => { self.board.side_to_move() }
+        let side = match self.game_mode {
+            config::GameMode::Analysis => self.analysis.side_to_move(),
+            config::GameMode::Puzzle => self.board.side_to_move(),
         };
-        let color =
-            match self.game_mode {
-                config::GameMode::Analysis => { self.analysis.current_position().color_on(to) }
-                config::GameMode::Puzzle => { self.board.color_on(to) }
-            };
+        let color = match self.game_mode {
+            config::GameMode::Analysis => self.analysis.current_position().color_on(to),
+            config::GameMode::Puzzle => self.board.color_on(to),
+        };
         // If the user clicked on another piece of his own side,
         // just replace the previous selection and exit
         if self.puzzle_tab.game_status == GameStatus::Playing && color == Some(side) {
@@ -358,28 +398,42 @@ impl OfflinePuzzles {
                 self.analysis_history.push(self.analysis.current_position());
                 self.engine.position = self.analysis.current_position().to_string();
                 if let Some(sender) = &self.engine_sender
-                    && let Err(e) = sender.blocking_send(san_correct_ep(self.analysis.current_position().to_string())) {
-                        eprintln!("Lost contact with the engine: {}", e);
+                    && let Err(e) = sender
+                        .blocking_send(san_correct_ep(self.analysis.current_position().to_string()))
+                {
+                    eprintln!("Lost contact with the engine: {}", e);
                 }
                 if self.settings_tab.saved_configs.play_sound
-                    && let Some(audio) = &self.sound_playback {
-                        audio.play_audio(SoundPlayback::ONE_PIECE_SOUND);
+                    && let Some(audio) = &self.sound_playback
+                {
+                    audio.play_audio(SoundPlayback::ONE_PIECE_SOUND);
                 }
             }
         } else if !self.puzzle_tab.puzzles.is_empty() {
             let movement;
             let move_made = get_move(self.board, self.search_tab.piece_to_promote_to, from, to);
 
-            let is_mate = self.board.legal(move_made) && self.board.make_move_new(move_made).status() == BoardStatus::Checkmate;
+            let is_mate = self.board.legal(move_made)
+                && self.board.make_move_new(move_made).status() == BoardStatus::Checkmate;
 
-            let correct_moves : Vec<&str> = self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].moves.split_whitespace().collect::<Vec<&str>>();
+            let correct_moves: Vec<&str> = self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle]
+                .moves
+                .split_whitespace()
+                .collect::<Vec<&str>>();
             let correct_move = ChessMove::new(
-                Square::from_str(&String::from(&correct_moves[self.puzzle_tab.current_puzzle_move][..2])).unwrap(),
-                Square::from_str(&String::from(&correct_moves[self.puzzle_tab.current_puzzle_move][2..4])).unwrap(), PuzzleTab::check_promotion(correct_moves[self.puzzle_tab.current_puzzle_move]));
+                Square::from_str(&String::from(
+                    &correct_moves[self.puzzle_tab.current_puzzle_move][..2],
+                ))
+                .unwrap(),
+                Square::from_str(&String::from(
+                    &correct_moves[self.puzzle_tab.current_puzzle_move][2..4],
+                ))
+                .unwrap(),
+                PuzzleTab::check_promotion(correct_moves[self.puzzle_tab.current_puzzle_move]),
+            );
 
             // If the move is correct we can apply it to the board
             if is_mate || (move_made == correct_move) {
-
                 self.board = self.board.make_move_new(move_made);
                 self.analysis_history.push(self.board);
 
@@ -387,8 +441,9 @@ impl OfflinePuzzles {
 
                 if self.puzzle_tab.current_puzzle_move == correct_moves.len() {
                     if self.settings_tab.saved_configs.play_sound
-                        && let Some(audio) = &self.sound_playback {
-                            audio.play_audio(SoundPlayback::ONE_PIECE_SOUND);
+                        && let Some(audio) = &self.sound_playback
+                    {
+                        audio.play_audio(SoundPlayback::ONE_PIECE_SOUND);
                     }
                     if self.puzzle_tab.current_puzzle < self.puzzle_tab.puzzles.len() - 1 {
                         if self.settings_tab.saved_configs.auto_load_next {
@@ -414,12 +469,23 @@ impl OfflinePuzzles {
                     }
                 } else {
                     if self.settings_tab.saved_configs.play_sound
-                        && let Some(audio) = &self.sound_playback {
-                            audio.play_audio(SoundPlayback::TWO_PIECE_SOUND);
+                        && let Some(audio) = &self.sound_playback
+                    {
+                        audio.play_audio(SoundPlayback::TWO_PIECE_SOUND);
                     }
                     movement = ChessMove::new(
-                        Square::from_str(&String::from(&correct_moves[self.puzzle_tab.current_puzzle_move][..2])).unwrap(),
-                        Square::from_str(&String::from(&correct_moves[self.puzzle_tab.current_puzzle_move][2..4])).unwrap(), PuzzleTab::check_promotion(correct_moves[self.puzzle_tab.current_puzzle_move]));
+                        Square::from_str(&String::from(
+                            &correct_moves[self.puzzle_tab.current_puzzle_move][..2],
+                        ))
+                        .unwrap(),
+                        Square::from_str(&String::from(
+                            &correct_moves[self.puzzle_tab.current_puzzle_move][2..4],
+                        ))
+                        .unwrap(),
+                        PuzzleTab::check_promotion(
+                            correct_moves[self.puzzle_tab.current_puzzle_move],
+                        ),
+                    );
 
                     self.last_move_from = Some(movement.get_source());
                     self.last_move_to = Some(movement.get_dest());
@@ -447,15 +513,21 @@ impl OfflinePuzzles {
         if inc_counter {
             self.inc_puzzle_counter();
         }
-        let puzzle_moves: Vec<&str> = self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].moves.split_whitespace().collect();
+        let puzzle_moves: Vec<&str> = self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle]
+            .moves
+            .split_whitespace()
+            .collect();
 
         // The opponent's last move (before the puzzle starts)
         // is in the "moves" field of the cvs, so we need to apply it.
-        self.board = Board::from_str(&self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].fen).unwrap();
+        self.board =
+            Board::from_str(&self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].fen).unwrap();
 
         let movement = ChessMove::new(
             Square::from_str(&String::from(&puzzle_moves[0][..2])).unwrap(),
-            Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(), PuzzleTab::check_promotion(puzzle_moves[0]));
+            Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(),
+            PuzzleTab::check_promotion(puzzle_moves[0]),
+        );
 
         self.last_move_from = Some(movement.get_source());
         self.last_move_to = Some(movement.get_dest());
@@ -491,92 +563,121 @@ impl OfflinePuzzles {
         let has_lichess_db = std::path::Path::new(&config::SETTINGS.puzzle_db_location).exists();
         (
             Self::new(has_lichess_db),
-            Task::discard(iced::font::load(Cow::from(config::CHESS_ALPHA_BYTES))).chain(window::latest())
-            .map(Message::WindowInitialized)
+            Task::discard(iced::font::load(Cow::from(config::CHESS_ALPHA_BYTES)))
+                .chain(window::latest())
+                .map(Message::WindowInitialized),
         )
     }
 
     fn update(&mut self, message: self::Message) -> Task<Message> {
         match (self.from_square, message) {
             (None, Message::SelectSquare(pos)) => {
-                let side =
-                    match self.game_mode {
-                        config::GameMode::Analysis => { self.analysis.side_to_move() }
-                        config::GameMode::Puzzle => { self.board.side_to_move() }
-                    };
-                let color =
-                    match self.game_mode {
-                        config::GameMode::Analysis => { self.analysis.current_position().color_on(pos) }
-                        config::GameMode::Puzzle => { self.board.color_on(pos) }
-                    };
+                let side = match self.game_mode {
+                    config::GameMode::Analysis => self.analysis.side_to_move(),
+                    config::GameMode::Puzzle => self.board.side_to_move(),
+                };
+                let color = match self.game_mode {
+                    config::GameMode::Analysis => self.analysis.current_position().color_on(pos),
+                    config::GameMode::Puzzle => self.board.color_on(pos),
+                };
 
-                if (self.puzzle_tab.game_status == GameStatus::Playing || self.game_mode == config::GameMode::Analysis) && color == Some(side) {
+                if (self.puzzle_tab.game_status == GameStatus::Playing
+                    || self.game_mode == config::GameMode::Analysis)
+                    && color == Some(side)
+                {
                     self.hint_square = None;
                     self.from_square = Some(pos);
                 }
                 Task::none()
-            } (Some(from), Message::SelectSquare(to)) if from != to => {
+            }
+            (Some(from), Message::SelectSquare(to)) if from != to => {
                 self.verify_and_make_move(from, to);
                 Task::none()
-            } (Some(_), Message::SelectSquare(to)) => {
+            }
+            (Some(_), Message::SelectSquare(to)) => {
                 self.from_square = Some(to);
                 Task::none()
-            } (_, Message::TabSelected(selected)) => {
+            }
+            (_, Message::TabSelected(selected)) => {
                 self.active_tab = selected;
                 Task::none()
-            } (_, Message::Settings(message)) => {
-                self.settings_tab.update(message)
-            } (_, Message::SelectMode(message)) => {
+            }
+            (_, Message::Settings(message)) => self.settings_tab.update(message),
+            (_, Message::SelectMode(message)) => {
                 self.game_mode = message;
                 if message == config::GameMode::Analysis {
                     self.analysis = Game::new_with_board(self.board);
                 } else {
                     if self.engine_state != EngineStatus::TurnedOff
-                        && let Some(sender) = &self.engine_sender {
-                            sender.blocking_send(String::from(eval::STOP_COMMAND)).expect("Error stopping engine.");
+                        && let Some(sender) = &self.engine_sender
+                    {
+                        sender
+                            .blocking_send(String::from(eval::STOP_COMMAND))
+                            .expect("Error stopping engine.");
                     }
-                    self.analysis_history.truncate(self.puzzle_tab.current_puzzle_move);
+                    self.analysis_history
+                        .truncate(self.puzzle_tab.current_puzzle_move);
                 }
                 Task::none()
-            } (_, Message::ShowHint) => {
-                let moves = self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].moves.split_whitespace().collect::<Vec<&str>>();
+            }
+            (_, Message::ShowHint) => {
+                let moves = self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle]
+                    .moves
+                    .split_whitespace()
+                    .collect::<Vec<&str>>();
                 if !moves.is_empty() && moves.len() > self.puzzle_tab.current_puzzle_move {
-                    self.hint_square = Some(Square::from_str(&moves[self.puzzle_tab.current_puzzle_move][..2]).unwrap());
+                    self.hint_square = Some(
+                        Square::from_str(&moves[self.puzzle_tab.current_puzzle_move][..2]).unwrap(),
+                    );
                 } else {
                     self.hint_square = None;
                 }
 
                 Task::none()
-            } (_, Message::ShowNextPuzzle) => {
+            }
+            (_, Message::ShowNextPuzzle) => {
                 self.inc_puzzle_counter();
                 self.load_puzzle(false);
                 Task::none()
-            } (_, Message::ShowPreviousPuzzle) => {
-                if self.puzzle_tab.current_puzzle > 0 && self.game_mode == config::GameMode::Puzzle {
+            }
+            (_, Message::ShowPreviousPuzzle) => {
+                if self.puzzle_tab.current_puzzle > 0 && self.game_mode == config::GameMode::Puzzle
+                {
                     self.dec_puzzle_counter();
                     self.load_puzzle(false);
                 }
                 Task::none()
-            } (_, Message::GoBackMove) => {
-                if self.game_mode == config::GameMode::Analysis && self.analysis_history.len() > self.puzzle_tab.current_puzzle_move {
+            }
+            (_, Message::GoBackMove) => {
+                if self.game_mode == config::GameMode::Analysis
+                    && self.analysis_history.len() > self.puzzle_tab.current_puzzle_move
+                {
                     self.analysis_history.pop();
                     self.analysis = Game::new_with_board(*self.analysis_history.last().unwrap());
                     if let Some(sender) = &self.engine_sender
-                        && let Err(e) = sender.blocking_send(san_correct_ep(self.analysis.current_position().to_string())) {
-                            eprintln!("Lost contact with the engine: {}", e);
+                        && let Err(e) = sender.blocking_send(san_correct_ep(
+                            self.analysis.current_position().to_string(),
+                        ))
+                    {
+                        eprintln!("Lost contact with the engine: {}", e);
                     }
                 }
                 Task::none()
-            } (_, Message::RedoPuzzle) => {
+            }
+            (_, Message::RedoPuzzle) => {
                 self.load_puzzle(false);
                 Task::none()
-            } (_, Message::LoadPuzzle(puzzles_vec)) => {
+            }
+            (_, Message::LoadPuzzle(puzzles_vec)) => {
                 self.from_square = None;
                 self.search_tab.show_searching_msg = false;
                 self.game_mode = config::GameMode::Puzzle;
                 if self.engine_state != EngineStatus::TurnedOff
-                    && let Some(sender) = &self.engine_sender {
-                        sender.blocking_send(String::from(eval::STOP_COMMAND)).expect("Error stopping engine.");
+                    && let Some(sender) = &self.engine_sender
+                {
+                    sender
+                        .blocking_send(String::from(eval::STOP_COMMAND))
+                        .expect("Error stopping engine.");
                 }
                 if let Some(puzzles_vec) = puzzles_vec {
                     if !puzzles_vec.is_empty() {
@@ -601,7 +702,8 @@ impl OfflinePuzzles {
                     self.puzzle_status = lang::tr(&self.lang, "no_puzzle_found");
                 }
                 Task::none()
-            } (_, Message::ChangeSettings(message)) => {
+            }
+            (_, Message::ChangeSettings(message)) => {
                 if let Some(settings) = message {
                     self.search_tab.piece_theme_promotion = self.settings_tab.piece_theme;
                     self.engine.engine_path = self.settings_tab.engine_path.clone();
@@ -612,34 +714,44 @@ impl OfflinePuzzles {
                     self.puzzle_tab.lang = self.lang;
                     self.settings_tab.saved_configs = settings;
                     self.piece_imgs = get_image_handles(&self.settings_tab.piece_theme);
-                    self.search_tab.promotion_piece_img = search_tab::gen_piece_vec(&self.settings_tab.piece_theme);
+                    self.search_tab.promotion_piece_img =
+                        search_tab::gen_piece_vec(&self.settings_tab.piece_theme);
                 }
                 Task::none()
             }
-             (_, Message::PuzzleInfo(message)) => {
-                self.puzzle_tab.update(message)
-            } (_, Message::Search(message)) => {
-                self.search_tab.update(message)
-            } (_, Message::PuzzleInputIndexChange(puzzle_input)) => {
+            (_, Message::PuzzleInfo(message)) => self.puzzle_tab.update(message),
+            (_, Message::Search(message)) => self.search_tab.update(message),
+            (_, Message::PuzzleInputIndexChange(puzzle_input)) => {
                 self.puzzle_number_ui = puzzle_input;
                 Task::none()
-            } (_, Message::JumpToPuzzle) => {
+            }
+            (_, Message::JumpToPuzzle) => {
                 // Test if puzzle index typed is valid
                 let puzzle_index = self.puzzle_number_ui.parse::<usize>();
                 if let Ok(index) = puzzle_index
-                    && index > 0 && index <= self.puzzle_tab.puzzles.len() {
-                        // The user typed value starts on 1, not zero, so we subtract 1
-                        self.puzzle_tab.current_puzzle = index - 1;
+                    && index > 0
+                    && index <= self.puzzle_tab.puzzles.len()
+                {
+                    // The user typed value starts on 1, not zero, so we subtract 1
+                    self.puzzle_tab.current_puzzle = index - 1;
                 }
                 self.load_puzzle(false);
                 Task::none()
-            } (_, Message::ScreenshotCreated(screenshot)) => {
+            }
+            (_, Message::ScreenshotCreated(screenshot)) => {
                 Task::perform(screenshot_save_dialog(screenshot), Message::SaveScreenshot)
-            } (_, Message::SaveScreenshot(img_and_path)) => {
+            }
+            (_, Message::SaveScreenshot(img_and_path)) => {
                 let (crop_height, crop_width) = if self.settings_tab.show_coordinates {
-                    (self.settings_tab.window_height - 125., self.settings_tab.window_height - 130.)
+                    (
+                        self.settings_tab.window_height - 125.,
+                        self.settings_tab.window_height - 130.,
+                    )
                 } else {
-                    (self.settings_tab.window_height - 135., self.settings_tab.window_height - 135.)
+                    (
+                        self.settings_tab.window_height - 135.,
+                        self.settings_tab.window_height - 135.,
+                    )
                 };
                 if let Some(img_and_path) = img_and_path {
                     let screenshot = img_and_path.0;
@@ -650,8 +762,12 @@ impl OfflinePuzzles {
                         width: crop_width as u32,
                         height: crop_height as u32,
                     });
-                    if let Ok (screenshot) = crop {
-                        let img = RgbaImage::from_raw(screenshot.size.width, screenshot.size.height, screenshot.rgba.to_vec());
+                    if let Ok(screenshot) = crop {
+                        let img = RgbaImage::from_raw(
+                            screenshot.size.width,
+                            screenshot.size.height,
+                            screenshot.rgba.to_vec(),
+                        );
                         if let Some(image) = img {
                             let rgb_img = DynamicImage::ImageRgba8(image).into_rgb8();
                             let _ = rgb_img.save_with_format(path, image::ImageFormat::Jpeg);
@@ -659,24 +775,36 @@ impl OfflinePuzzles {
                     }
                 }
                 Task::none()
-            } (_, Message::ExportPDF(file_path)) => {
+            }
+            (_, Message::ExportPDF(file_path)) => {
                 if let Some(file_path) = file_path {
-                    export::to_pdf(&self.puzzle_tab.puzzles, self.settings_tab.export_pgs.parse::<i32>().unwrap(), &self.lang, file_path);
+                    export::to_pdf(
+                        &self.puzzle_tab.puzzles,
+                        self.settings_tab.export_pgs.parse::<i32>().unwrap(),
+                        &self.lang,
+                        file_path,
+                    );
                 }
                 Task::none()
-            } (_, Message::ExportPGN(file_path)) => {
+            }
+            (_, Message::ExportPGN(file_path)) => {
                 if let Some(file_path) = file_path {
                     export::to_pgn(&self.puzzle_tab.puzzles, &self.lang, file_path);
                 }
                 Task::none()
-            } (_, Message::EventOccurred(event)) => {
+            }
+            (_, Message::EventOccurred(event)) => {
                 if let Event::Window(window::Event::CloseRequested) = event {
                     match self.engine_state {
                         EngineStatus::TurnedOff => {
-                            iced::window::is_maximized(self.window_id.unwrap()).map(Message::SaveMaximizedStatusAndExit)
-                        } _ => {
+                            iced::window::is_maximized(self.window_id.unwrap())
+                                .map(Message::SaveMaximizedStatusAndExit)
+                        }
+                        _ => {
                             if let Some(sender) = &self.engine_sender {
-                                sender.blocking_send(String::from(eval::EXIT_APP_COMMAND)).expect("Error stopping engine.");
+                                sender
+                                    .blocking_send(String::from(eval::EXIT_APP_COMMAND))
+                                    .expect("Error stopping engine.");
                             }
                             Task::none()
                         }
@@ -690,33 +818,41 @@ impl OfflinePuzzles {
                 } else {
                     Task::none()
                 }
-            } (_, Message::SaveMaximizedStatusAndExit(is_maximized)) => {
+            }
+            (_, Message::SaveMaximizedStatusAndExit(is_maximized)) => {
                 self.settings_tab.maximized = is_maximized;
                 self.settings_tab.save_window_size();
                 window::close(self.window_id.unwrap())
-            } (_, Message::EngineFileChosen(engine_path)) => {
+            }
+            (_, Message::EngineFileChosen(engine_path)) => {
                 if let Some(engine_path) = engine_path {
                     self.settings_tab.engine_path = engine_path.clone();
                     self.engine.engine_path = engine_path;
                 }
                 Task::none()
-            } (_, Message::StartEngine) => {
+            }
+            (_, Message::StartEngine) => {
                 match self.engine_state {
                     EngineStatus::TurnedOff => {
                         //Check if the path is correct first
                         if Path::new(&self.engine.engine_path).exists() {
-                            self.engine.position = san_correct_ep(self.analysis.current_position().to_string());
+                            self.engine.position =
+                                san_correct_ep(self.analysis.current_position().to_string());
                             self.engine_state = EngineStatus::Started;
                         }
-                    } _ => {
+                    }
+                    _ => {
                         if let Some(sender) = &self.engine_sender {
-                            sender.blocking_send(String::from(eval::STOP_COMMAND)).expect("Error stopping engine.");
+                            sender
+                                .blocking_send(String::from(eval::STOP_COMMAND))
+                                .expect("Error stopping engine.");
                             self.engine_sender = None;
                         }
                     }
                 }
                 Task::none()
-            } (_, Message::EngineStopped(exit)) => {
+            }
+            (_, Message::EngineStopped(exit)) => {
                 self.engine_state = EngineStatus::TurnedOff;
                 if exit {
                     self.settings_tab.save_window_size();
@@ -726,14 +862,15 @@ impl OfflinePuzzles {
                     self.engine_move = String::new();
                     Task::none()
                 }
-            } (_, Message::EngineReady(sender)) => {
+            }
+            (_, Message::EngineReady(sender)) => {
                 self.engine_sender = Some(sender);
                 Task::none()
-            } (_, Message::UpdateEval(eval)) => {
+            }
+            (_, Message::UpdateEval(eval)) => {
                 match self.engine_state {
-                    EngineStatus::TurnedOff => {
-                        Task::none()
-                    } _ => {
+                    EngineStatus::TurnedOff => Task::none(),
+                    _ => {
                         let (eval, best_move) = eval;
                         if let Some(eval_str) = eval {
                             if eval_str.contains("Mate") {
@@ -741,13 +878,17 @@ impl OfflinePuzzles {
                                 let distance_to_mate_num = tokens[2].parse::<i32>().unwrap();
                                 match distance_to_mate_num {
                                     1.. => {
-                                        self.engine_eval = lang::tr(&self.lang, "mate_in") + &distance_to_mate_num.to_string();
-                                    } 0 => {
+                                        self.engine_eval = lang::tr(&self.lang, "mate_in")
+                                            + &distance_to_mate_num.to_string();
+                                    }
+                                    0 => {
                                         self.engine_eval = lang::tr(&self.lang, "mate");
                                         self.engine_move = String::from("");
                                         return Task::none();
-                                    } _ => {
-                                        self.engine_eval = lang::tr(&self.lang, "mate_in") + &(-distance_to_mate_num).to_string();
+                                    }
+                                    _ => {
+                                        self.engine_eval = lang::tr(&self.lang, "mate_in")
+                                            + &(-distance_to_mate_num).to_string();
                                     }
                                 };
                             } else if self.analysis.side_to_move() == Color::White {
@@ -760,33 +901,49 @@ impl OfflinePuzzles {
                             }
                         }
                         if let Some(best_move) = best_move
-                            && let Some(best_move) = config::coord_to_san(&self.analysis.current_position(), best_move, &self.lang) {
-                                self.engine_move = best_move;
+                            && let Some(best_move) = config::coord_to_san(
+                                &self.analysis.current_position(),
+                                best_move,
+                                &self.lang,
+                            )
+                        {
+                            self.engine_move = best_move;
                         }
                         Task::none()
                     }
                 }
-            } (_, Message::StartDBDownload) => {
+            }
+            (_, Message::StartDBDownload) => {
                 self.downloading_db = true;
                 Task::none()
-            } (_, Message::DBDownloadFinished) => {
+            }
+            (_, Message::DBDownloadFinished) => {
                 self.downloading_db = false;
                 self.has_db = true;
                 Task::none()
-            } (_, Message::DownloadProgress(progress)) => {
+            }
+            (_, Message::DownloadProgress(progress)) => {
                 self.download_progress = progress;
                 Task::none()
-            } (_, Message::FavoritePuzzle) => {
-                db::toggle_favorite(self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].clone());
+            }
+            (_, Message::FavoritePuzzle) => {
+                db::toggle_favorite(
+                    self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].clone(),
+                );
                 Task::none()
-            } (_, Message::WindowInitialized(id)) => {
+            }
+            (_, Message::WindowInitialized(id)) => {
                 self.window_id = id;
                 self.puzzle_tab.window_id = id;
                 iced::window::maximize(self.window_id.unwrap(), self.settings_tab.maximized)
-            } (_, Message::MinimizeUI) => {
+            }
+            (_, Message::MinimizeUI) => {
                 if self.mini_ui {
                     self.mini_ui = false;
-                    let new_size = Size::new(self.settings_tab.window_width, self.settings_tab.window_height);
+                    let new_size = Size::new(
+                        self.settings_tab.window_width,
+                        self.settings_tab.window_height,
+                    );
                     iced::window::resize(self.window_id.unwrap(), new_size)
                 } else {
                     self.mini_ui = true;
@@ -798,8 +955,11 @@ impl OfflinePuzzles {
                         self.settings_tab.window_height);
                     iced::window::resize(self.window_id.unwrap(), new_size)
                 }
-            } (_, Message::DropPiece(square, cursor_pos, _bounds)) => {
-                if self.puzzle_tab.game_status == GameStatus::Playing || self.game_mode == config::GameMode::Analysis {
+            }
+            (_, Message::DropPiece(square, cursor_pos, _bounds)) => {
+                if self.puzzle_tab.game_status == GameStatus::Playing
+                    || self.game_mode == config::GameMode::Analysis
+                {
                     iced_drop::zones_on_point(
                         move |zones| Message::HandleDropZones(square, zones),
                         cursor_pos,
@@ -809,7 +969,8 @@ impl OfflinePuzzles {
                 } else {
                     Task::none()
                 }
-            } (_, Message::HandleDropZones(from, zones)) => {
+            }
+            (_, Message::HandleDropZones(from, zones)) => {
                 if !zones.is_empty() {
                     let id: &GenericId = &zones[0].0.clone();
                     if let Some(to) = self.square_ids.get(id) {
@@ -827,24 +988,25 @@ impl OfflinePuzzles {
                 if self.downloading_db {
                     Subscription::batch(vec![
                         download_lichess_db(),
-                        event::listen().map(Message::EventOccurred)
+                        event::listen().map(Message::EventOccurred),
                     ])
                 } else {
                     event::listen().map(Message::EventOccurred)
                 }
-            } _ => {
-                Subscription::batch(vec![
-                    Engine::run_engine(self.engine.clone()),
-                    event::listen().map(Message::EventOccurred)
-                ])
             }
+            _ => Subscription::batch(vec![
+                Engine::run_engine(self.engine.clone()),
+                event::listen().map(Message::EventOccurred),
+            ]),
         }
     }
 
     fn view(&self) -> Element<'_, Message, Theme, iced::Renderer> {
         if self.has_db {
-            let has_previous = !self.puzzle_tab.puzzles.is_empty() && self.puzzle_tab.current_puzzle > 0;
-            let has_more_puzzles = !self.puzzle_tab.puzzles.is_empty() && self.puzzle_tab.current_puzzle < self.puzzle_tab.puzzles.len() - 1;
+            let has_previous =
+                !self.puzzle_tab.puzzles.is_empty() && self.puzzle_tab.current_puzzle > 0;
+            let has_more_puzzles = !self.puzzle_tab.puzzles.is_empty()
+                && self.puzzle_tab.current_puzzle < self.puzzle_tab.puzzles.len() - 1;
             let is_fav = if self.puzzle_tab.puzzles.is_empty() {
                 false
             } else {
@@ -875,7 +1037,6 @@ impl OfflinePuzzles {
                     &self.active_tab,
                     &self.engine_eval,
                     &self.engine_move,
-
                     self.engine_state != EngineStatus::TurnedOff,
                     self.search_tab.tab_label(),
                     self.settings_tab.tab_label(),
@@ -888,57 +1049,69 @@ impl OfflinePuzzles {
                     self.mini_ui,
                     &self.board_btn_ids,
                     &self.piece_imgs,
-                )});
-            Container::new(resp)
-                .padding(1)
-                .into()
+                )
+            });
+            Container::new(resp).padding(1).into()
         } else {
             let mut col = Column::new()
-                .push(
-                    container(
-                        Text::new(lang::tr(&self.lang, "db_not_found"))
+                .push(container(
+                    Text::new(lang::tr(&self.lang, "db_not_found"))
                         .size(30)
                         .width(Length::Fill)
-                        .align_x(alignment::Horizontal::Center))
-                    )
+                        .align_x(alignment::Horizontal::Center),
+                ))
                 .push(
                     Text::new(lang::tr(&self.lang, "do_you_wanna_download"))
-                    .width(Length::Fill)
-                    .align_x(alignment::Horizontal::Center))
+                        .width(Length::Fill)
+                        .align_x(alignment::Horizontal::Center),
+                )
                 .push(
                     Text::new(lang::tr(&self.lang, "download_size_info"))
-                    .width(Length::Fill)
-                    .align_x(alignment::Horizontal::Center));
+                        .width(Length::Fill)
+                        .align_x(alignment::Horizontal::Center),
+                );
             if self.downloading_db {
                 col = col
                     .push(
-                        container(button(Text::new(lang::tr(&self.lang, "downloading")))).width(Length::Fill).center_x(Length::Fill).padding(20)
+                        container(button(Text::new(lang::tr(&self.lang, "downloading"))))
+                            .width(Length::Fill)
+                            .center_x(Length::Fill)
+                            .padding(20),
                     )
-                    .push(Text::new(&self.download_progress)
-                        .size(20)
-                        .width(Length::Fill)
-                        .align_x(alignment::Horizontal::Center)
+                    .push(
+                        Text::new(&self.download_progress)
+                            .size(20)
+                            .width(Length::Fill)
+                            .align_x(alignment::Horizontal::Center),
                     );
             } else {
                 col = col.push(
                     container(
-                        button(Text::new(lang::tr(&self.lang, "download_btn"))).on_press(Message::StartDBDownload)
-                    ).width(Length::Fill).center_x(Length::Fill).padding(20)
+                        button(Text::new(lang::tr(&self.lang, "download_btn")))
+                            .on_press(Message::StartDBDownload),
+                    )
+                    .width(Length::Fill)
+                    .center_x(Length::Fill)
+                    .padding(20),
                 );
             };
-            center(col)
-                .padding(1)
-                .into()
+            center(col).padding(1).into()
         }
     }
 
     fn theme(&self) -> iced::Theme {
-        iced::Theme::custom(String::from("Theme"), self.settings_tab.board_theme.palette().into())
+        iced::Theme::custom(
+            String::from("Theme"),
+            self.settings_tab.board_theme.palette().into(),
+        )
     }
 }
 
 pub async fn screenshot_save_dialog(img: Screenshot) -> Option<(Screenshot, String)> {
-    let file_path = AsyncFileDialog::new().add_filter("jpg", &["jpg", "jpeg"]).save_file().await;
+    let file_path = AsyncFileDialog::new()
+        .add_filter("jpg", &["jpg", "jpeg"])
+        .save_file()
+        .await;
     file_path.map(|file_path| (img, file_path.path().display().to_string()))
 }
 
@@ -980,7 +1153,6 @@ fn gen_view<'a>(
     board_ids: &[GenericId],
     imgs: &[Handle],
 ) -> Element<'a, Message, Theme, iced::Renderer> {
-
     let font = piece_theme == PieceTheme::FontAlpha;
     let mut board_col = Column::new().spacing(0).align_x(Alignment::Center);
     let mut board_row = Row::new().spacing(0).align_y(Alignment::Center);
@@ -988,18 +1160,17 @@ fn gen_view<'a>(
     let is_white = (current_puzzle_side == Color::White) ^ flip_board;
 
     //Reserve more space below the board if we'll show the engine eval
-    let board_height =
-        if engine_eval.is_empty() {
-            if show_coordinates {
-                (size.height - 145.) / 8.
-            } else {
-                (size.height - 135.) / 8.
-            }
-        } else if show_coordinates {
-            (size.height - 175.) / 8.
+    let board_height = if engine_eval.is_empty() {
+        if show_coordinates {
+            (size.height - 145.) / 8.
         } else {
-            (size.height - 165.) / 8.
-        };
+            (size.height - 135.) / 8.
+        }
+    } else if show_coordinates {
+        (size.height - 175.) / 8.
+    } else {
+        (size.height - 165.) / 8.
+    };
 
     let ranks;
     let files;
@@ -1012,28 +1183,25 @@ fn gen_view<'a>(
     };
     for rank in ranks {
         for file in &files {
-            let pos = Square::make_square(Rank::from_index(rank as usize), File::from_index(*file as usize));
+            let pos = Square::make_square(
+                Rank::from_index(rank as usize),
+                File::from_index(*file as usize),
+            );
 
-            let (piece, color) =
-                match game_mode {
-                    config::GameMode::Analysis => {
-                        (analysis.piece_on(pos),
-                        analysis.color_on(pos))
-                    } config::GameMode::Puzzle => {
-                        (board.piece_on(pos),
-                        board.color_on(pos))
-                    }
-                };
+            let (piece, color) = match game_mode {
+                config::GameMode::Analysis => (analysis.piece_on(pos), analysis.color_on(pos)),
+                config::GameMode::Puzzle => (board.piece_on(pos), board.color_on(pos)),
+            };
 
             let mut text;
             let light_square = (rank + file) % 2 != 0;
 
             let selected =
                 if game_mode == config::GameMode::Puzzle && game_status == GameStatus::Playing {
-                    from_square == Some(pos)    ||
-                    last_move_from == Some(pos) ||
-                    last_move_to == Some(pos)   ||
-                    hint_square == Some(pos)
+                    from_square == Some(pos)
+                        || last_move_from == Some(pos)
+                        || last_move_to == Some(pos)
+                        || hint_square == Some(pos)
                 } else {
                     from_square == Some(pos)
                 };
@@ -1073,19 +1241,19 @@ fn gen_view<'a>(
                     text = String::from("+");
                 }
 
-                board_row =
-                    board_row.push(Button::new(
+                board_row = board_row.push(
+                    Button::new(
                         Text::new(text)
-                        .width(board_height)
-                        .height(board_height)
-                        .font(config::CHESS_ALPHA)
-                        .size(board_height)
-                        .align_y(alignment::Vertical::Center)
-                        .line_height(LineHeight::Absolute(board_height.into())
-                    ))
-                .padding(0)
-                .on_press(Message::SelectSquare(pos))
-                .style(square_style)
+                            .width(board_height)
+                            .height(board_height)
+                            .font(config::CHESS_ALPHA)
+                            .size(board_height)
+                            .align_y(alignment::Vertical::Center)
+                            .line_height(LineHeight::Absolute(board_height.into())),
+                    )
+                    .padding(0)
+                    .on_press(Message::SelectSquare(pos))
+                    .style(square_style),
                 );
             } else {
                 let square_style: styles::ChessBtn;
@@ -1133,19 +1301,28 @@ fn gen_view<'a>(
                     board_row = board_row.push(
                         container(
                             iced_drop::droppable(
-                                Svg::new(imgs[piece_index].clone()).width(board_height)
-                                .height(board_height)
-                            ).drag_hide(true).drag_center(true).on_drop(move |point, rect| Message::DropPiece(pos, point, rect)).on_click(Message::SelectSquare(pos))
-                        ).style(container_style).id(board_ids[pos.to_index()].clone())
-                     );
+                                Svg::new(imgs[piece_index].clone())
+                                    .width(board_height)
+                                    .height(board_height),
+                            )
+                            .drag_hide(true)
+                            .drag_center(true)
+                            .on_drop(move |point, rect| Message::DropPiece(pos, point, rect))
+                            .on_click(Message::SelectSquare(pos)),
+                        )
+                        .style(container_style)
+                        .id(board_ids[pos.to_index()].clone()),
+                    );
                 } else {
-                    board_row = board_row.push(container(
+                    board_row = board_row.push(
+                        container(
                             Button::new(Text::new(""))
-                            .width(board_height)
-                            .height(board_height)
-                            .on_press(Message::SelectSquare(pos))
-                            .style(square_style)
-                        ).id(board_ids[pos.to_index()].clone())
+                                .width(board_height)
+                                .height(board_height)
+                                .on_press(Message::SelectSquare(pos))
+                                .style(square_style),
+                        )
+                        .id(board_ids[pos.to_index()].clone()),
                     );
                 }
             }
@@ -1153,12 +1330,11 @@ fn gen_view<'a>(
 
         if show_coordinates {
             board_row = board_row.push(
-                Container::new(
-                    Text::new((rank + 1).to_string()).size(15)
-                ).align_y(iced::alignment::Vertical::Bottom)
-                .align_x(iced::alignment::Horizontal::Right)
-                .padding(3)
-                .height(board_height)
+                Container::new(Text::new((rank + 1).to_string()).size(15))
+                    .align_y(iced::alignment::Vertical::Bottom)
+                    .align_x(iced::alignment::Horizontal::Right)
+                    .padding(3)
+                    .height(board_height),
             );
         }
         board_col = board_col.push(board_row);
@@ -1192,9 +1368,24 @@ fn gen_view<'a>(
 
     let game_mode_row = row![
         Text::new(lang::tr(lang, "mode")),
-        Radio::new(lang::tr(lang, "mode_puzzle"), config::GameMode::Puzzle, Some(game_mode), Message::SelectMode).style(styles::radio_style),
-        Radio::new(lang::tr(lang, "mode_analysis"), config::GameMode::Analysis, Some(game_mode), Message::SelectMode).style(styles::radio_style)
-    ].spacing(10).padding(10).align_y(Alignment::Center);
+        Radio::new(
+            lang::tr(lang, "mode_puzzle"),
+            config::GameMode::Puzzle,
+            Some(game_mode),
+            Message::SelectMode
+        )
+        .style(styles::radio_style),
+        Radio::new(
+            lang::tr(lang, "mode_analysis"),
+            config::GameMode::Analysis,
+            Some(game_mode),
+            Message::SelectMode
+        )
+        .style(styles::radio_style)
+    ]
+    .spacing(10)
+    .padding(10)
+    .align_y(Alignment::Center);
 
     let fav_label = if is_fav {
         lang::tr(lang, "unfav")
@@ -1204,25 +1395,48 @@ fn gen_view<'a>(
     let mut navigation_row = Row::new().padding(3).spacing(10);
     if game_mode == config::GameMode::Analysis {
         if analysis_history_len > current_puzzle_move {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "takeback"))).on_press(Message::GoBackMove).style(btn_style_simple));
+            navigation_row = navigation_row.push(
+                Button::new(Text::new(lang::tr(lang, "takeback")))
+                    .on_press(Message::GoBackMove)
+                    .style(btn_style_simple),
+            );
         } else {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "takeback"))).style(btn_style_simple));
+            navigation_row = navigation_row
+                .push(Button::new(Text::new(lang::tr(lang, "takeback"))).style(btn_style_simple));
         }
         if engine_started {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "stop_engine"))).on_press(Message::StartEngine).style(btn_style_simple));
+            navigation_row = navigation_row.push(
+                Button::new(Text::new(lang::tr(lang, "stop_engine")))
+                    .on_press(Message::StartEngine)
+                    .style(btn_style_simple),
+            );
         } else {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "start_engine"))).on_press(Message::StartEngine).style(btn_style_simple));
+            navigation_row = navigation_row.push(
+                Button::new(Text::new(lang::tr(lang, "start_engine")))
+                    .on_press(Message::StartEngine)
+                    .style(btn_style_simple),
+            );
         }
     } else {
         if has_previous {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "previous"))).on_press(Message::ShowPreviousPuzzle).style(btn_style_simple))
+            navigation_row = navigation_row.push(
+                Button::new(Text::new(lang::tr(lang, "previous")))
+                    .on_press(Message::ShowPreviousPuzzle)
+                    .style(btn_style_simple),
+            )
         } else {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "previous"))).style(btn_style_simple));
+            navigation_row = navigation_row
+                .push(Button::new(Text::new(lang::tr(lang, "previous"))).style(btn_style_simple));
         }
         if has_more_puzzles {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "next"))).on_press(Message::ShowNextPuzzle).style(btn_style_simple))
+            navigation_row = navigation_row.push(
+                Button::new(Text::new(lang::tr(lang, "next")))
+                    .on_press(Message::ShowNextPuzzle)
+                    .style(btn_style_simple),
+            )
         } else {
-            navigation_row = navigation_row.push(Button::new(Text::new(lang::tr(lang, "next"))).style(btn_style_simple));
+            navigation_row = navigation_row
+                .push(Button::new(Text::new(lang::tr(lang, "next"))).style(btn_style_simple));
         }
         if game_status == GameStatus::NoPuzzles {
             navigation_row = navigation_row
@@ -1231,24 +1445,51 @@ fn gen_view<'a>(
                 .push(Button::new(Text::new(lang::tr(lang, "hint"))).style(btn_style_simple));
         } else if game_status == GameStatus::PuzzleEnded {
             navigation_row = navigation_row
-                .push(Button::new(Text::new(lang::tr(lang, "redo"))).on_press(Message::RedoPuzzle).style(btn_style_simple))
-                .push(Button::new(Text::new(fav_label)).on_press(Message::FavoritePuzzle).style(btn_style_simple))
+                .push(
+                    Button::new(Text::new(lang::tr(lang, "redo")))
+                        .on_press(Message::RedoPuzzle)
+                        .style(btn_style_simple),
+                )
+                .push(
+                    Button::new(Text::new(fav_label))
+                        .on_press(Message::FavoritePuzzle)
+                        .style(btn_style_simple),
+                )
                 .push(Button::new(Text::new(lang::tr(lang, "hint"))).style(btn_style_simple));
         } else {
             navigation_row = navigation_row
-                .push(Button::new(Text::new(lang::tr(lang, "redo"))).on_press(Message::RedoPuzzle).style(btn_style_simple))
-                .push(Button::new(Text::new(fav_label)).on_press(Message::FavoritePuzzle).style(btn_style_simple))
-                .push(Button::new(Text::new(lang::tr(lang, "hint"))).on_press(Message::ShowHint).style(btn_style_simple));
+                .push(
+                    Button::new(Text::new(lang::tr(lang, "redo")))
+                        .on_press(Message::RedoPuzzle)
+                        .style(btn_style_simple),
+                )
+                .push(
+                    Button::new(Text::new(fav_label))
+                        .on_press(Message::FavoritePuzzle)
+                        .style(btn_style_simple),
+                )
+                .push(
+                    Button::new(Text::new(lang::tr(lang, "hint")))
+                        .on_press(Message::ShowHint)
+                        .style(btn_style_simple),
+                );
         }
     }
 
     let (input_index, btn_go) = if game_status == GameStatus::Playing {
-        (text_input(puzzle_number_ui, puzzle_number_ui).
-            on_input(Message::PuzzleInputIndexChange).width(Length::Fixed(150.)),
-        button(text(lang::tr(lang, "go"))).on_press(Message::JumpToPuzzle).style(btn_style_simple))
+        (
+            text_input(puzzle_number_ui, puzzle_number_ui)
+                .on_input(Message::PuzzleInputIndexChange)
+                .width(Length::Fixed(150.)),
+            button(text(lang::tr(lang, "go")))
+                .on_press(Message::JumpToPuzzle)
+                .style(btn_style_simple),
+        )
     } else {
-        (text_input(puzzle_number_ui, puzzle_number_ui).width(Length::Fixed(150.)),
-        button(text(lang::tr(lang, "go"))).style(btn_style_simple))
+        (
+            text_input(puzzle_number_ui, puzzle_number_ui).width(Length::Fixed(150.)),
+            button(text(lang::tr(lang, "go"))).style(btn_style_simple),
+        )
     };
 
     let pagination_row = row![
@@ -1256,31 +1497,49 @@ fn gen_view<'a>(
         input_index,
         text(lang::tr(lang, "of") + &total_puzzles.to_string()),
         btn_go
-    ].spacing(10).align_y(Alignment::Center);
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center);
 
-    board_col = board_col.push(Text::new(puzzle_status)).push(game_mode_row).push(navigation_row).push(pagination_row);
+    board_col = board_col
+        .push(Text::new(puzzle_status))
+        .push(game_mode_row)
+        .push(navigation_row)
+        .push(pagination_row);
     if !engine_eval.is_empty() {
         board_col = board_col.push(
             row![
                 Text::new(lang::tr(lang, "eval") + engine_eval),
                 Text::new(lang::tr(lang, "best_move") + engine_move)
-            ].padding(5).spacing(15)
+            ]
+            .padding(5)
+            .spacing(15),
         );
     }
-    if  mini_ui {
-        let button_mini = Button::new(Text::new(">")).on_press(Message::MinimizeUI).style(btn_style_simple);
-        row![board_col,button_mini].spacing(5).align_y(Alignment::Start).into()
+    if mini_ui {
+        let button_mini = Button::new(Text::new(">"))
+            .on_press(Message::MinimizeUI)
+            .style(btn_style_simple);
+        row![board_col, button_mini]
+            .spacing(5)
+            .align_y(Alignment::Start)
+            .into()
     } else {
-        let button_mini = Button::new(Text::new("<")).on_press(Message::MinimizeUI).style(btn_style_simple);
+        let button_mini = Button::new(Text::new("<"))
+            .on_press(Message::MinimizeUI)
+            .style(btn_style_simple);
         let tabs = Tabs::new(Message::TabSelected)
-                .push(TabId::Search, search_tab_label, search_tab)
-                .push(TabId::Settings, settings_tab_label, settings_tab)
-                .push(TabId::CurrentPuzzle ,puzzle_tab_label, puzzle_tab)
-                .tab_bar_position(iced_aw::TabBarPosition::Top)
-                .tab_bar_style(styles::tab_style)
-                .set_active_tab(active_tab);
+            .push(TabId::Search, search_tab_label, search_tab)
+            .push(TabId::Settings, settings_tab_label, settings_tab)
+            .push(TabId::CurrentPuzzle, puzzle_tab_label, puzzle_tab)
+            .tab_bar_position(iced_aw::TabBarPosition::Top)
+            .tab_bar_style(styles::tab_style)
+            .set_active_tab(active_tab);
 
-        row![board_col,button_mini,tabs].spacing(5).align_y(Alignment::Start).into()
+        row![board_col, button_mini, tabs]
+            .spacing(5)
+            .align_y(Alignment::Start)
+            .into()
     }
 }
 
@@ -1311,19 +1570,23 @@ trait Tab {
 
 fn main() -> iced::Result {
     let window_settings = iced::window::Settings {
-            size: Size {
-                width: config::SETTINGS.window_width, //(config::SETTINGS.square_size * 8) as u32 + 450,
-                height: config::SETTINGS.window_height,//(config::SETTINGS.square_size * 8) as u32 + 120,
-            },
-            resizable: true,
-            exit_on_close_request: false,
-            ..iced::window::Settings::default()
-        };
+        size: Size {
+            width: config::SETTINGS.window_width, //(config::SETTINGS.square_size * 8) as u32 + 450,
+            height: config::SETTINGS.window_height, //(config::SETTINGS.square_size * 8) as u32 + 120,
+        },
+        resizable: true,
+        exit_on_close_request: false,
+        ..iced::window::Settings::default()
+    };
 
-    iced::application(OfflinePuzzles::init, OfflinePuzzles::update, OfflinePuzzles::view)
-        .theme(OfflinePuzzles::theme)
-        .subscription(OfflinePuzzles::subscription)
-        .window(window_settings)
-        .title("Offline Chess Puzzles")
-        .run()
+    iced::application(
+        OfflinePuzzles::init,
+        OfflinePuzzles::update,
+        OfflinePuzzles::view,
+    )
+    .theme(OfflinePuzzles::theme)
+    .subscription(OfflinePuzzles::subscription)
+    .window(window_settings)
+    .title("Offline Chess Puzzles")
+    .run()
 }

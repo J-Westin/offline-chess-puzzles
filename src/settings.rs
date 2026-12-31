@@ -1,13 +1,15 @@
-use iced::widget::{Button, Container, Checkbox, column, Column, Text, TextInput, row, PickList, Scrollable};
-use iced::{alignment, Alignment, Element, Length, Task, Theme};
+use iced::widget::{
+    Button, Checkbox, Column, Container, PickList, Scrollable, Text, TextInput, column, row,
+};
+use iced::{Alignment, Element, Length, Task, Theme, alignment};
 
 use iced_aw::TabLabel;
 
 use rfd::AsyncFileDialog;
 
-use crate::styles::btn_style_simple;
-use crate::{Message, Tab, config, styles, lang, lang::PickListWrapper};
 use crate::config::SETTINGS_FILE;
+use crate::styles::btn_style_simple;
+use crate::{Message, Tab, config, lang, lang::PickListWrapper, styles};
 
 #[derive(Debug, Clone)]
 pub enum SettingsMessage {
@@ -23,7 +25,7 @@ pub enum SettingsMessage {
     ChangeSearchResultLimit(String),
     ChangeEnginePath(String),
     SearchEnginePressed,
-    ChangePressed
+    ChangePressed,
 }
 
 pub struct SettingsTab {
@@ -75,16 +77,52 @@ impl SettingsTab {
         match message {
             SettingsMessage::SelectPieceTheme(value) => {
                 self.piece_theme = value;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.board_theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.board_theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::SelectBoardTheme(value) => {
                 self.board_theme = value;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::SelectLanguage(value) => {
                 self.lang = value;
                 self.lang.lang = self.lang.item;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::ChangePuzzleDbLocation(value) => {
                 self.puzzle_db_location_value = value;
@@ -92,7 +130,19 @@ impl SettingsTab {
             }
             SettingsMessage::ChangeEnginePath(value) => {
                 self.engine_path = value;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.board_theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.board_theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::SearchEnginePressed => {
                 Task::perform(Self::open_engine_exe(), Message::EngineFileChosen)
@@ -108,15 +158,51 @@ impl SettingsTab {
             }
             SettingsMessage::CheckPlaySound(value) => {
                 self.play_sound = value;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.board_theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.board_theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::CheckAutoLoad(value) => {
                 self.auto_load_next = value;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.board_theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.board_theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::CheckFlipBoard(value) => {
                 self.flip_board = value;
-                Task::perform(SettingsTab::send_changes(self.play_sound, self.auto_load_next, self.flip_board, self.show_coordinates, self.piece_theme, self.board_theme, self.engine_path.clone(), self.lang.lang), Message::ChangeSettings)
+                Task::perform(
+                    SettingsTab::send_changes(
+                        self.play_sound,
+                        self.auto_load_next,
+                        self.flip_board,
+                        self.show_coordinates,
+                        self.piece_theme,
+                        self.board_theme,
+                        self.engine_path.clone(),
+                        self.lang.lang,
+                    ),
+                    Message::ChangeSettings,
+                )
             }
             SettingsMessage::CheckShowCoords(value) => {
                 self.show_coordinates = value;
@@ -129,7 +215,7 @@ impl SettingsTab {
                     self.export_pgs = String::from("0");
                 }
                 Task::none()
-            },
+            }
             SettingsMessage::ChangePressed => {
                 let engine_path = if self.engine_path.is_empty() {
                     None
@@ -168,7 +254,10 @@ impl SettingsTab {
                         } else {
                             self.settings_status = lang::tr(&self.lang.lang, "error_saving");
                         }
-                    } Err(_) => self.settings_status = lang::tr(&self.lang.lang, "error_reading_config")
+                    }
+                    Err(_) => {
+                        self.settings_status = lang::tr(&self.lang.lang, "error_reading_config")
+                    }
                 }
                 Task::none()
             }
@@ -191,11 +280,21 @@ impl SettingsTab {
                 if serde_json::to_writer_pretty(file, &config).is_err() {
                     println!("Error saving config file.");
                 }
-            } Err(_) => println!("Error opening settings file")
+            }
+            Err(_) => println!("Error opening settings file"),
         }
     }
 
-    pub async fn send_changes(play_sound: bool, auto_load: bool, flip: bool, coords: bool, pieces: styles::PieceTheme, theme: styles::BoardTheme, engine: String, lang: lang::Language) -> Option<config::OfflinePuzzlesConfig> {
+    pub async fn send_changes(
+        play_sound: bool,
+        auto_load: bool,
+        flip: bool,
+        coords: bool,
+        pieces: styles::PieceTheme,
+        theme: styles::BoardTheme,
+        engine: String,
+        lang: lang::Language,
+    ) -> Option<config::OfflinePuzzlesConfig> {
         let engine = if engine.is_empty() {
             None
         } else {
@@ -233,72 +332,120 @@ impl Tab for SettingsTab {
                     &styles::PieceTheme::ALL[..],
                     Some(self.piece_theme),
                     SettingsMessage::SelectPieceTheme
-                ).style(styles::pick_list_style).menu_style(styles::menu_style)
-            ].spacing(5).align_y(Alignment::Center),
+                )
+                .style(styles::pick_list_style)
+                .menu_style(styles::menu_style)
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "board_theme")),
                 PickList::new(
                     &styles::BoardTheme::ALL[..],
                     Some(self.board_theme),
                     SettingsMessage::SelectBoardTheme
-                ).style(styles::pick_list_style).menu_style(styles::menu_style)
-            ].spacing(5).align_y(Alignment::Center),
+                )
+                .style(styles::pick_list_style)
+                .menu_style(styles::menu_style)
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "language")),
                 PickList::new(
                     PickListWrapper::get_langs(self.lang.lang),
                     Some(self.lang.clone()),
                     SettingsMessage::SelectLanguage
-                ).style(styles::pick_list_style).menu_style(styles::menu_style)
-            ].spacing(5).align_y(Alignment::Center),
+                )
+                .style(styles::pick_list_style)
+                .menu_style(styles::menu_style)
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "play_sound")),
-                Checkbox::new(self.play_sound).on_toggle(SettingsMessage::CheckPlaySound).size(20).style(styles::checkbox_style),
-            ].spacing(5).align_y(Alignment::Center),
+                Checkbox::new(self.play_sound)
+                    .on_toggle(SettingsMessage::CheckPlaySound)
+                    .size(20)
+                    .style(styles::checkbox_style),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "auto_load")),
-                Checkbox::new(self.auto_load_next).on_toggle(SettingsMessage::CheckAutoLoad).size(20).style(styles::checkbox_style),
-            ].spacing(5).align_y(Alignment::Center),
+                Checkbox::new(self.auto_load_next)
+                    .on_toggle(SettingsMessage::CheckAutoLoad)
+                    .size(20)
+                    .style(styles::checkbox_style),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "flip_board")),
-                Checkbox::new(self.flip_board).on_toggle(SettingsMessage::CheckFlipBoard).size(20).style(styles::checkbox_style),
-            ].spacing(5).align_y(Alignment::Center),
+                Checkbox::new(self.flip_board)
+                    .on_toggle(SettingsMessage::CheckFlipBoard)
+                    .size(20)
+                    .style(styles::checkbox_style),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "show_coords")),
-                Checkbox::new(self.show_coordinates).on_toggle(SettingsMessage::CheckShowCoords).size(20).style(styles::checkbox_style),
-            ].spacing(5).align_y(Alignment::Center),
+                Checkbox::new(self.show_coordinates)
+                    .on_toggle(SettingsMessage::CheckShowCoords)
+                    .size(20)
+                    .style(styles::checkbox_style),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "pdf_number_of_pages")),
-                TextInput::new(
-                    &self.export_pgs,
-                    &self.export_pgs,
-                ).on_input(SettingsMessage::ChangePDFExportPgs).width(60),
-            ].spacing(5).align_y(Alignment::Center),
+                TextInput::new(&self.export_pgs, &self.export_pgs,)
+                    .on_input(SettingsMessage::ChangePDFExportPgs)
+                    .width(60),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             row![
                 Text::new(lang::tr(&self.lang.lang, "get_first_puzzles1")),
                 TextInput::new(
                     &self.search_results_limit_value,
                     &self.search_results_limit_value,
-                ).on_input(SettingsMessage::ChangeSearchResultLimit).width(80),
+                )
+                .on_input(SettingsMessage::ChangeSearchResultLimit)
+                .width(80),
                 Text::new(lang::tr(&self.lang.lang, "get_first_puzzles2"))
-            ].spacing(5).align_y(Alignment::Center),
+            ]
+            .spacing(5)
+            .align_y(Alignment::Center),
             Text::new(lang::tr(&self.lang.lang, "engine_path")),
             row![
-                TextInput::new(
-                    &self.engine_path,
-                    &self.engine_path,
-                ).on_input(SettingsMessage::ChangeEnginePath).width(200),
-                Button::new(Text::new(lang::tr(&self.lang.lang, "select"))).on_press(SettingsMessage::SearchEnginePressed).style(btn_style_simple),
+                TextInput::new(&self.engine_path, &self.engine_path,)
+                    .on_input(SettingsMessage::ChangeEnginePath)
+                    .width(200),
+                Button::new(Text::new(lang::tr(&self.lang.lang, "select")))
+                    .on_press(SettingsMessage::SearchEnginePressed)
+                    .style(btn_style_simple),
             ],
-            Button::new(Text::new(lang::tr(&self.lang.lang, "save"))).padding(5).on_press(SettingsMessage::ChangePressed).style(btn_style_simple),
+            Button::new(Text::new(lang::tr(&self.lang.lang, "save")))
+                .padding(5)
+                .on_press(SettingsMessage::ChangePressed)
+                .style(btn_style_simple),
             Text::new(&self.settings_status).align_y(alignment::Vertical::Bottom),
-
-        ].spacing(10).align_x(Alignment::Center);
-        let content: Element<SettingsMessage, Theme, iced::Renderer> = Container::new(
-            Scrollable::new(
-                Column::new().padding([0, 30]).spacing(10).push(col_settings)
-            )
-        ).align_x(alignment::Horizontal::Center).height(Length::Fill).width(Length::Fill).into();
+        ]
+        .spacing(10)
+        .align_x(Alignment::Center);
+        let content: Element<SettingsMessage, Theme, iced::Renderer> =
+            Container::new(Scrollable::new(
+                Column::new()
+                    .padding([0, 30])
+                    .spacing(10)
+                    .push(col_settings),
+            ))
+            .align_x(alignment::Horizontal::Center)
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .into();
 
         content.map(Message::Settings)
     }

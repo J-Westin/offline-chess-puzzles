@@ -165,45 +165,44 @@ impl std::fmt::Display for BoardTheme {
 pub type ChessBtn = fn(&iced::Theme, iced::widget::button::Status) -> button::Style;
 pub fn btn_style_simple(theme: &iced::Theme, status: button::Status) -> button::Style {
     let palette = theme.extended_palette();
-    match status {          
-        button::Status::Disabled => {
-            button::Style {
-                background: Some(iced::Background::Color(palette.background.stronger.color)),
-                text_color: rgb!(45., 45., 45.),
-                border: Border {
-                    color: palette.primary.base.color,
-                    width: 1.,
-                    radius: 0.3.into(),
-                },
-                ..Default::default()
-            }
-        } button::Status::Hovered => {
-            button::Style {
-                background: Some(iced::Background::Color(palette.success.strong.color)),
-                text_color: rgb!(255., 255., 255.),
-                border: Border {
-                    color: palette.primary.weak.color,
-                    width: 1.,
-                    radius: 0.3.into(),
-                },
-                ..Default::default()
-            }
-        } _ => {
-            button::Style {
-                background: Some(iced::Background::Color(palette.primary.base.color)),
-                text_color: rgb!(45., 45., 45.),
-                border: Border {
-                    color: palette.success.strong.color,
-                    width: 1.,
-                    radius: 0.3.into(),
-                },
-                ..Default::default()
-            }
-        }
+    match status {
+        button::Status::Disabled => button::Style {
+            background: Some(iced::Background::Color(palette.background.stronger.color)),
+            text_color: rgb!(45., 45., 45.),
+            border: Border {
+                color: palette.primary.base.color,
+                width: 1.,
+                radius: 0.3.into(),
+            },
+            ..Default::default()
+        },
+        button::Status::Hovered => button::Style {
+            background: Some(iced::Background::Color(palette.success.strong.color)),
+            text_color: rgb!(255., 255., 255.),
+            border: Border {
+                color: palette.primary.weak.color,
+                width: 1.,
+                radius: 0.3.into(),
+            },
+            ..Default::default()
+        },
+        _ => button::Style {
+            background: Some(iced::Background::Color(palette.primary.base.color)),
+            text_color: rgb!(45., 45., 45.),
+            border: Border {
+                color: palette.success.strong.color,
+                width: 1.,
+                radius: 0.3.into(),
+            },
+            ..Default::default()
+        },
     }
 }
 
-pub fn btn_style_light_square(theme: &iced::Theme, _status: iced::widget::button::Status) -> button::Style {
+pub fn btn_style_light_square(
+    theme: &iced::Theme,
+    _status: iced::widget::button::Status,
+) -> button::Style {
     let palette = theme.palette();
     button::Style {
         background: Some(iced::Background::Color(palette.primary)),
@@ -212,7 +211,10 @@ pub fn btn_style_light_square(theme: &iced::Theme, _status: iced::widget::button
     }
 }
 
-pub fn btn_style_dark_square(theme: &iced::Theme, _status: iced::widget::button::Status) -> button::Style {
+pub fn btn_style_dark_square(
+    theme: &iced::Theme,
+    _status: iced::widget::button::Status,
+) -> button::Style {
     let palette = theme.palette();
     button::Style {
         background: Some(iced::Background::Color(palette.success)),
@@ -221,7 +223,10 @@ pub fn btn_style_dark_square(theme: &iced::Theme, _status: iced::widget::button:
     }
 }
 
-pub fn btn_style_selected_light_square(_theme: &iced::Theme, _status: iced::widget::button::Status) -> button::Style {
+pub fn btn_style_selected_light_square(
+    _theme: &iced::Theme,
+    _status: iced::widget::button::Status,
+) -> button::Style {
     //let palette = theme.extended_palette();
     button::Style {
         //background: Some(iced::Background::Color(palette.primary.strong.color)),
@@ -231,7 +236,10 @@ pub fn btn_style_selected_light_square(_theme: &iced::Theme, _status: iced::widg
     }
 }
 
-pub fn btn_style_selected_dark_square(_theme: &iced::Theme, _status: iced::widget::button::Status) -> button::Style {
+pub fn btn_style_selected_dark_square(
+    _theme: &iced::Theme,
+    _status: iced::widget::button::Status,
+) -> button::Style {
     //let palette = theme.extended_palette();
     button::Style {
         //background: Some(iced::Background::Color(palette.success.weak.color)),
@@ -241,7 +249,10 @@ pub fn btn_style_selected_dark_square(_theme: &iced::Theme, _status: iced::widge
     }
 }
 
-pub fn btn_style_paper(_theme: &iced::Theme, _status: iced::widget::button::Status) -> button::Style {
+pub fn btn_style_paper(
+    _theme: &iced::Theme,
+    _status: iced::widget::button::Status,
+) -> button::Style {
     //let palette = theme.palette();
     button::Style {
         background: Some(iced::Background::Color(rgb!(245., 245., 245.))),
@@ -413,7 +424,7 @@ pub fn tab_style(theme: &iced::Theme, status: iced_aw::style::Status) -> tab_bar
             text_color: Color::WHITE,
             ..Default::default()
         },
-        iced_aw::style::Status::Selected =>  tab_bar::Style {
+        iced_aw::style::Status::Selected => tab_bar::Style {
             tab_label_background: iced::Background::Color(palette.primary.base.color),
             background: Some(iced::Background::Color(palette.primary.base.color)),
             text_color: Color::WHITE,
@@ -442,30 +453,30 @@ pub fn tab_style(theme: &iced::Theme, status: iced_aw::style::Status) -> tab_bar
             background: Some(iced::Background::Color(palette.primary.base.color)),
             text_color: rgb!(45., 45., 45.),
             ..Default::default()
-        }
+        },
     }
 }
 
-pub fn pick_list_style(theme: &iced::Theme, status: iced::widget::pick_list::Status) -> pick_list::Style {
+pub fn pick_list_style(
+    theme: &iced::Theme,
+    status: iced::widget::pick_list::Status,
+) -> pick_list::Style {
     let palette = theme.extended_palette();
 
     let (bg, text) = match status {
-        pick_list::Status::Hovered => {
-            (palette.success.strong.color, rgb!(255, 255, 255))
-        } _ => {
-            (palette.primary.base.color, palette.danger.base.color)
-        }
+        pick_list::Status::Hovered => (palette.success.strong.color, rgb!(255, 255, 255)),
+        _ => (palette.primary.base.color, palette.danger.base.color),
     };
     pick_list::Style {
-        text_color: text,//palette.danger.base.color,
+        text_color: text, //palette.danger.base.color,
         placeholder_color: palette.success.weak.color,
         handle_color: palette.success.strong.color,
         background: iced::Background::Color(bg),
         border: Border {
             color: palette.success.strong.color,
             width: 1.,
-            radius:  0.3.into(),
-        }
+            radius: 0.3.into(),
+        },
     }
 }
 
@@ -477,7 +488,7 @@ pub fn menu_style(theme: &iced::Theme) -> menu::Style {
         border: Border {
             color: palette.success.strong.color,
             width: 1.,
-            radius:  0.3.into(),
+            radius: 0.3.into(),
         },
         selected_background: iced::Background::Color(palette.success.base.color),
         selected_text_color: iced::Color::WHITE,
