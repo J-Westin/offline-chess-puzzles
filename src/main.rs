@@ -420,17 +420,9 @@ impl OfflinePuzzles {
                 .moves
                 .split_whitespace()
                 .collect::<Vec<&str>>();
-            let correct_move = ChessMove::new(
-                Square::from_str(&String::from(
-                    &correct_moves[self.puzzle_tab.current_puzzle_move][..2],
-                ))
-                .unwrap(),
-                Square::from_str(&String::from(
-                    &correct_moves[self.puzzle_tab.current_puzzle_move][2..4],
-                ))
-                .unwrap(),
-                PuzzleTab::check_promotion(correct_moves[self.puzzle_tab.current_puzzle_move]),
-            );
+
+            let correct_move =
+                PuzzleTab::notation_to_move(correct_moves[self.puzzle_tab.current_puzzle_move]);
 
             // If the move is correct we can apply it to the board
             if is_mate || (move_made == correct_move) {
@@ -473,18 +465,8 @@ impl OfflinePuzzles {
                     {
                         audio.play_audio(SoundPlayback::TWO_PIECE_SOUND);
                     }
-                    movement = ChessMove::new(
-                        Square::from_str(&String::from(
-                            &correct_moves[self.puzzle_tab.current_puzzle_move][..2],
-                        ))
-                        .unwrap(),
-                        Square::from_str(&String::from(
-                            &correct_moves[self.puzzle_tab.current_puzzle_move][2..4],
-                        ))
-                        .unwrap(),
-                        PuzzleTab::check_promotion(
-                            correct_moves[self.puzzle_tab.current_puzzle_move],
-                        ),
+                    movement = PuzzleTab::notation_to_move(
+                        correct_moves[self.puzzle_tab.current_puzzle_move],
                     );
 
                     self.last_move_from = Some(movement.get_source());
@@ -523,11 +505,7 @@ impl OfflinePuzzles {
         self.board =
             Board::from_str(&self.puzzle_tab.puzzles[self.puzzle_tab.current_puzzle].fen).unwrap();
 
-        let movement = ChessMove::new(
-            Square::from_str(&String::from(&puzzle_moves[0][..2])).unwrap(),
-            Square::from_str(&String::from(&puzzle_moves[0][2..4])).unwrap(),
-            PuzzleTab::check_promotion(puzzle_moves[0]),
-        );
+        let movement = PuzzleTab::notation_to_move(puzzle_moves[0]);
 
         self.last_move_from = Some(movement.get_source());
         self.last_move_to = Some(movement.get_dest());
